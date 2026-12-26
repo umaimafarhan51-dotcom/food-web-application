@@ -1,0 +1,256 @@
+// ZESTORA Database Schema (Prisma ORM)
+// Local MVP uses SQLite for zero-setup execution.
+// To switch to PostgreSQL in production, change `provider` to "postgresql"
+// and set DATABASE_URL in .env to your Postgres connection string.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  fullName     String   @map("full_name")
+  email        String   @unique
+  phone        String?
+  passwordHash String   @map("password_hash")
+  role         String   @default("CUSTOMER") // CUSTOMER | RESTAURANT | RIDER | ADMIN
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurants         Restaurant[]
+  addresses           Address[]
+  customerOrders      Order[]              @relation("CustomerOrders")
+  riderOrders         Order[]              @relation("RiderOrders")
+  reviews             Review[]
+  deliveryAssignments DeliveryAssignment[]
+  complaints          Complaint[]
+
+  @@map("users")
+}
+
+model Restaurant {
+  id             String   @id @default(cuid())
+  ownerId        String   @map("owner_id")
+  name           String   @map("restaurant_name")
+  slug           String   @unique
+  description    String
+  cuisine        String
+  address        String
+  phone          String?
+  imageUrl       String   @map("image_url")
+  rating         Float    @default(4.6)
+  reviewCount    Int      @default(0) @map("review_count")
+  deliveryTime   String   @default("25-35 min") @map("delivery_time")
+  deliveryFee    Float    @default(2.99) @map("delivery_fee")
+  minOrder       Float    @default(10.0) @map("min_order")
+  isOpen         Boolean  @default(true) @map("opening_status")
+  approvalStatus String   @default("APPROVED") @map("approval_status") // PENDING | APPROVED | REJECTED
+  isFeatured     Boolean  @default(false) @map("is_featured")
+  promoTag       String?  @map("promo_tag")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  menuItems MenuItem[]
+  orders    Order[]
+  reviews   Review[]
+
+  @@map("restaurants")
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String     @unique @map("category_name")
+  slug      String     @unique
+  imageUrl  String     @map("image_url")
+  sortOrder Int        @default(0) @map("sort_order")
+
+  menuItems MenuItem[]
+
+  @@map("categories")
+}
+
+model MenuItem {
+  id            String   @id @default(cuid())
+  restaurantId  String   @map("restaurant_id")
+  categoryId    String   @map("category_id")
+  name          String   @map("item_name")
+  description   String
+  price         Float
+  originalPrice Float?   @map("original_price")
+  imageUrl      String   @map("image_url")
+  isAvailable   Boolean  @default(true) @map("availability")
+  isPopular     Boolean  @default(false) @map("is_popular")
+  prepTime      String?  @map("prep_time")
+  calories      Int?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category   Category    @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("menu_items")
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  customerId   String   @map("customer_id")
+  label        String   @map("address_label")
+  fullAddress  String   @map("full_address")
+  city         String   @default("Metro City")
+  instructions String?
+  latitude     Float?
+  longitude    Float?
+  isDefault    Boolean  @default(false) @map("is_default")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  customer User    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders   Order[]
+
+  @@map("addresses")
+}
+
+model Order {
+  id                      String   @id @default(cuid())
+  orderNumber             String   @unique @map("order_number")
+  customerId              String   @map("customer_id")
+  restaurantId            String   @map("restaurant_id")
+  riderId                 String?  @map("rider_id")
+  addressId               String?  @map("address_id")
+  deliveryAddressSnapshot String   @map("delivery_address_snapshot")
+  subtotal                Float
+  deliveryFee             Float    @map("delivery_fee")
+  discount                Float    @default(0)
+  totalAmount             Float    @map("total_amount")
+  couponCode              String?  @map("coupon_code")
+  paymentMethod           String   @map("payment_method") // COD | CARD
+  paymentStatus           String   @default("PENDING") @map("payment_status") // PENDING | PAID | FAILED | REFUNDED
+  orderStatus             String   @default("PENDING") @map("order_status")
+  notes                   String?
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  customer           User                @relation("CustomerOrders", fields: [customerId], references: [id])
+  restaurant         Restaurant          @relation(fields: [restaurantId], references: [id])
+  rider              User?               @relation("RiderOrders", fields: [riderId], references: [id])
+  address            Address?            @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  items              OrderItem[]
+  payments           Payment[]
+  review             Review?
+  deliveryAssignment DeliveryAssignment?
+
+  @@index([customerId])
+  @@index([restaurantId])
+  @@index([riderId])
+  @@index([orderStatus])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                String @id @default(cuid())
+  orderId           String @map("order_id")
+  itemId            String? @map("item_id")
+  itemNameSnapshot  String @map("item_name_snapshot")
+  itemImageSnapshot String @map("item_image_snapshot")
+  quantity          Int
+  unitPrice         Float  @map("unit_price")
+  totalPrice        Float  @map("total_price")
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@map("order_items")
+}
+
+model Payment {
+  id                   String   @id @default(cuid())
+  orderId              String   @map("order_id")
+  paymentMethod        String   @map("payment_method")
+  transactionReference String   @map("transaction_reference")
+  amount               Float
+  paymentStatus        String   @map("payment_status")
+  cardLast4            String?  @map("card_last4")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  customerId   String   @map("customer_id")
+  restaurantId String   @map("restaurant_id")
+  orderId      String   @unique @map("order_id")
+  rating       Int
+  comment      String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  customer   User       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+model DeliveryAssignment {
+  id             String    @id @default(cuid())
+  orderId        String    @unique @map("order_id")
+  riderId        String    @map("rider_id")
+  assignedAt     DateTime  @default(now()) @map("assigned_at")
+  pickedUpAt     DateTime? @map("picked_up_at")
+  deliveredAt    DateTime? @map("delivered_at")
+  deliveryStatus String    @default("ASSIGNED") @map("delivery_status") // ASSIGNED | PICKED_UP | OUT_FOR_DELIVERY | DELIVERED
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider User  @relation(fields: [riderId], references: [id])
+
+  @@map("delivery_assignments")
+}
+
+model Coupon {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  description   String
+  discountType  String   @default("PERCENT") @map("discount_type") // PERCENT | FLAT
+  discountValue Float    @map("discount_value")
+  minOrder      Float    @default(0) @map("min_order")
+  maxDiscount   Float?   @map("max_discount")
+  isActive      Boolean  @default(true) @map("is_active")
+  usageCount    Int      @default(0) @map("usage_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("coupons")
+}
+
+model Complaint {
+  id          String   @id @default(cuid())
+  customerId  String   @map("customer_id")
+  orderNumber String?  @map("order_number")
+  subject     String
+  message     String
+  status      String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  resolution  String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("complaints")
+}
+
+model PlatformSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
