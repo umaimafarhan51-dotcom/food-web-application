@@ -1,15 +1,13 @@
-// ZESTORA Database Schema (Prisma ORM)
-// Local MVP uses SQLite for zero-setup execution.
-// To switch to PostgreSQL in production, change `provider` to "postgresql"
-// and set DATABASE_URL in .env to your Postgres connection string.
+// ZESTORA Database Schema (Prisma ORM — PostgreSQL / Supabase)
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
